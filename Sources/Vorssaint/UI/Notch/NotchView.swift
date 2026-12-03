@@ -280,7 +280,7 @@ struct NotchView: View {
     private var expanded: some View {
         let geometry = service.expandedGeometry
         let band = NotchBand(geometry: geometry, contentWidth: service.contentSize.width)
-        let wraps = geometry.pageTop == .wrapsCamera
+        let wraps = geometry.pageWrapsCamera
         return page
             .frame(width: service.contentSize.width, height: service.contentSize.height, alignment: .top)
             .clipShape(NotchPageClip(top: geometry.pageTopInset))
@@ -372,13 +372,13 @@ struct NotchView: View {
                 // fit their side, never pushing them under the camera; the menu
                 // offers the same actions either way.
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 6) { items.trailing; trailingSections(band); updateControl(band); pinMark }
+                    HStack(spacing: 6) { items.trailing; updateControl(band); pinMark }
                     HStack(spacing: 6) {
-                        items.trailing; trailingSections(band)
+                        items.trailing
                         NotchUpdateControl(action: service.showUpdate, compact: true); pinMark
                     }
-                    HStack(spacing: 6) { items.trailing; trailingSections(band); pinMark }
-                    HStack(spacing: 6) { items.trailing; trailingSections(band) }
+                    HStack(spacing: 6) { items.trailing; pinMark }
+                    HStack(spacing: 6) { items.trailing }
                 }
             }
         }
@@ -393,12 +393,6 @@ struct NotchView: View {
         // Drawn here rather than in the page, the row's controls read the
         // island's language for their dates and numbers, as the page does.
         .environment(\.locale, l10n.language.formattingLocale())
-    }
-
-    /// A page that lays out its leading side itself ends its row with the
-    /// way to the sections, after its own controls, where they fit together.
-    @ViewBuilder private func trailingSections(_ band: NotchBand) -> some View {
-        if band.trailingSectionsButton { NotchSectionsButton(action: service.toggleSections) }
     }
 
     private func updateControl(_ band: NotchBand) -> some View {

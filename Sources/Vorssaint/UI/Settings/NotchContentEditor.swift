@@ -99,13 +99,13 @@ struct NotchIslandPreview: View {
 
     /// The island as it opens on this section: the page, and its top row
     /// with what the page puts there, around the camera where the island has
-    /// one. The row's own way to the sections leads it, or ends it where the
-    /// page lays out its leading side itself, when nothing floats beside the
-    /// island for that.
+    /// one. The row's own way to the sections leads it, or the page's own
+    /// leading side where the page lays that out itself, when nothing floats
+    /// beside the island for that.
     private func island(size: CGSize, geometry: NotchGeometry) -> some View {
         let content = geometry.contentSize(for: size)
         let band = NotchBand(geometry: geometry, contentWidth: content.width)
-        let wraps = geometry.pageTop == .wrapsCamera
+        let wraps = geometry.pageWrapsCamera
         return NotchPagePreview(module: module, size: content)
             .frame(width: content.width, height: content.height, alignment: .top)
             .clipped()
@@ -119,7 +119,6 @@ struct NotchIslandPreview: View {
                         }
                     } trailing: {
                         items.trailing
-                        if band.trailingSectionsButton { NotchSectionsButton(action: {}) }
                     }
                 }
             }

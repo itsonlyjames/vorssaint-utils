@@ -517,11 +517,11 @@ enum NotchTests {
     }
 
     /// Without a floating Explore button each page's row starts with the
-    /// island's own way to the sections, and the player's row ends with it
-    /// after its toggles. A page with a width of its own grows by it beside a
+    /// island's own way to the sections, the player's too, which then starts
+    /// below its row. A page with a width of its own grows by it beside a
     /// camera, up to the chosen width, so its controls keep the room they
-    /// have while the button floats; the player grows only when its toggles
-    /// leave no room, and never changes where it wraps the camera; the home
+    /// have while the button floats; the player keeps its width and where it
+    /// wraps the camera; the home
     /// page's levels keep their narrowest past it, or share the row below the
     /// camera; a page with nothing for the row still gets one for the button;
     /// and a level reading drops only its percentage where a side has no room.
@@ -546,23 +546,19 @@ enum NotchTests {
                     let leading = base.page(module, controls: home, sectionsButton: true)
                     let floatingBand = NotchBand(geometry: floating, contentWidth: floating.contentWidth)
                     let band = NotchBand(geometry: leading, contentWidth: leading.contentWidth)
-                    unchanged = unchanged && !floatingBand.sectionsButton && !floatingBand.trailingSectionsButton
-                        && !floatingBand.pageSectionsButton && floatingBand.leadingRoom == floatingBand.side
+                    unchanged = unchanged && !floatingBand.sectionsButton && floatingBand.leadingRoom == floatingBand.side
                         && floating.expandedWidth == {
                             var plain = base
                             plain.pageTop = module.pageTop
                             plain.pageContentWidth = NotchLayout.naturalContentWidth(module, controls: home, within: base.contentWidth)
                             return plain.expandedWidth
                         }()
-                    // The player lays out its leading side itself: its row ends
-                    // with the button, or the page shows it where the row cannot.
+                    // Every page's row starts with the button, the player's too.
                     let wraps = module.pageTop == .wrapsCamera
-                    sides = sides && band.sectionsButton == !wraps
-                        && (band.trailingSectionsButton || band.pageSectionsButton) == wraps
-                        && !(band.trailingSectionsButton && band.pageSectionsButton)
-                        && band.leadingRoom == band.side - (band.sectionsButton ? button : 0)
-                    // Every page leads to the sections: from a row it has, or from the page.
-                    reached = reached && (band.pageSectionsButton || leading.headerRowHeight > 0)
+                    sides = sides && band.sectionsButton
+                        && band.leadingRoom == band.side - button
+                    // Every page leads to the sections from a row it has.
+                    reached = reached && leading.headerRowHeight > 0
                     if module.pageTop == .none, !floatingBand.besideCamera {
                         // A page with nothing for the row starts below the button's row,
                         // keeping the content it has while the button floats.
@@ -572,24 +568,14 @@ enum NotchTests {
                             && (size == .custom || content(leading) == content(floating))
                     }
                     if wraps {
-                        for count in 0...2 {
-                            var page = leading
-                            page.pageTrailingControls = count
-                            let row = NotchBand(geometry: page, contentWidth: page.contentWidth)
-                            let need: CGFloat = CGFloat(count) * button + 28
-                            let grew = page.expandedWidth - floating.expandedWidth
-                            let roomy = !floatingBand.besideCamera || floatingBand.side >= need
-                            // The button never changes whether the player wraps the camera.
-                            playerWraps = playerWraps && row.besideCamera == floatingBand.besideCamera
-                            // It grows only when the toggles leave no room, and only to hold it there.
-                            playerWidths = playerWidths
-                                && (roomy ? grew == 0 : grew == 0 || (grew <= button * 2 && row.trailingSectionsButton))
-                            // The row holds it where it fits after them, presets beside
-                            // common cameras included; elsewhere the page shows it.
-                            playerRow = playerRow && row.trailingSectionsButton != row.pageSectionsButton
-                                && (!row.trailingSectionsButton || row.side >= need)
-                                && (size == .custom || camera > 210 || !row.besideCamera || row.trailingSectionsButton)
-                        }
+                        // The player tucks its cover into the camera's row while the
+                        // button floats; with the button it starts below the row, as
+                        // `.row` pages do, at the same width and around the same camera.
+                        playerRow = playerRow && floating.pageWrapsCamera && !leading.pageWrapsCamera
+                            && leading.headerRowHeight > 0 && leading.musicBandHeight == 0
+                            && leading.pageTopInset == leading.headerTopInset + leading.headerRowHeight + NotchLayout.spacing
+                        playerWraps = playerWraps && band.besideCamera == floatingBand.besideCamera
+                        playerWidths = playerWidths && leading.expandedWidth == floating.expandedWidth
                     } else if band.besideCamera, band.sectionsButton, floating.pageContentWidth != nil {
                         // Each side past the button keeps what a page's row keeps
                         // beside a camera, unless the chosen width stops the island.
@@ -643,14 +629,14 @@ enum NotchTests {
             }
         }
         suite.expect(unchanged, "with Explore floating the row and every page's width stay as they were")
-        suite.expect(sides, "every page but the player starts its row with the sections button, and its controls follow it; the player shows it itself")
+        suite.expect(sides, "every page starts its row with the sections button, the player's too, and its controls follow it")
         suite.expect(reached, "every page leads to the sections without the floating Explore button")
         suite.expect(bare, "a page with nothing for the row gets one for the sections button where no camera's row holds it")
         suite.expect(widths,
                      "a page with a width of its own grows by the sections button beside a camera, up to the chosen width; lists and full rows keep theirs")
+        suite.expect(playerRow, "with the sections button the player starts below its row instead of tucking its cover into the camera's")
         suite.expect(playerWraps, "the sections button never changes where the player wraps the camera")
-        suite.expect(playerWidths, "the player grows by the sections button only when its toggles leave the row no room, and only to hold it there")
-        suite.expect(playerRow, "the player's row ends with the sections button where it fits after the toggles; elsewhere the page shows it")
+        suite.expect(playerWidths, "the sections button never changes the player's width")
         suite.expect(levels, "a level beside the camera keeps its narrowest past the sections button, or the levels share the row below")
         suite.expect(below && movedLevels > 0,
                      "a preset island grows by the row below the camera when the levels move there: \(movedLevels) islands")
@@ -661,28 +647,22 @@ enum NotchTests {
     }
 
     /// The views put the island's way to the sections where the band says:
-    /// every fallback of the row's trailing side ends a wrapping page's
-    /// controls with it, and the player shows it where the row does not.
+    /// it leads the row and no row ends with it. The player shows it nowhere
+    /// itself, and hands the row its toggles wherever the row has one.
     private static func sectionsButtonPlacementContracts(_ suite: TestSuite) {
         func source(_ path: String) -> String { (try? String(contentsOfFile: path, encoding: .utf8)) ?? "" }
         let island = source("Sources/Vorssaint/UI/Notch/NotchView.swift")
         let row = (island.components(separatedBy: "private func bandRow(").dropFirst().first ?? "")
             .components(separatedBy: "private func updateControl(").first ?? ""
-        let fallbacks = row.components(separatedBy: "HStack(spacing: 6) {").count - 1
-        let ends = row.components(separatedBy: "items.trailing; trailingSections(band)").count - 1
-        suite.expect(fallbacks == 4 && ends == fallbacks
-                     && row.contains("if band.trailingSectionsButton { NotchSectionsButton(action: service.toggleSections) }"),
-                     "every fallback of the row's trailing side ends a wrapping page's controls with the sections button")
+        let trailing = row.components(separatedBy: "} trailing: {").dropFirst().first ?? ""
+        suite.expect(!row.isEmpty && !trailing.contains("Sections") && island.contains("let wraps = geometry.pageWrapsCamera"),
+                     "every row the island draws leads with the sections button, and none ends with it")
         let player = source("Sources/Vorssaint/UI/Notch/NotchMusicView.swift")
-        let corners = player.components(separatedBy: "} corner: {").dropFirst().map { $0.components(separatedBy: "}").first ?? "" }
-        let cornersShowIt = corners.count == 2 && corners.allSatisfy { $0.contains("sectionsButton") }
         let rowItems = (player.components(separatedBy: ".notchBand(trailing: {").dropFirst().first ?? "")
             .components(separatedBy: "})").first ?? ""
-        suite.expect(player.contains("if band.pageSectionsButton { NotchSectionsButton(action: NotchService.shared.toggleSections) }")
-                     && cornersShowIt && player.contains("extraButtons; sectionsButton }")
-                     && player.contains("if band.besideCamera { sectionsButton }") && !rowItems.contains("sectionsButton")
-                     && player.contains(".overlay(alignment: .topLeading) { sectionsButton.frame(height: band.height) }"),
-                     "the player shows the sections button in its corners, its row of toggles, beside its bars and on the cover's side of the row while it is away, where the row does not")
+        suite.expect(!player.contains("NotchSectionsButton") && rowItems.contains("if rowHoldsExtras")
+                     && player.contains("private var tucksCover: Bool { band.besideCamera && !band.sectionsButton }"),
+                     "the player leaves the sections button to the row, hands it its toggles and tucks its cover in only without the button")
     }
 
     /// The home page's rail never scrolls a tile it could show whole. Where

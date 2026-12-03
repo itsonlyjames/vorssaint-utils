@@ -201,9 +201,10 @@ enum NotchPageTop: Equatable {
     /// unless the row has to lead to the sections.
     case none
     /// The page starts at the top of the row and lays out its leading side
-    /// itself, as the player's cover does beside the camera. Only the
-    /// trailing side shows controls the page hands the row, and then the way
-    /// to the sections when nothing floating offers it.
+    /// itself, as the player's cover does beside the camera; only the
+    /// trailing side shows controls the page hands the row. When the row has
+    /// to lead to the sections, the page keeps a row as `.row` pages do and
+    /// starts below it, so the way to the sections is where every page has it.
     case wrapsCamera
 }
 
@@ -234,12 +235,6 @@ struct NotchBand: Equatable {
     /// The island's way to its sections leads the row, before the page's
     /// own controls.
     var sectionsButton = false
-    /// On a page that lays out its leading side itself, as the player does
-    /// across from its cover, the row ends with it after the page's own
-    /// controls where they fit together.
-    var trailingSectionsButton = false
-    /// Where the row does not hold it, such a page shows it itself.
-    var pageSectionsButton = false
 
     init() {}
 
@@ -249,8 +244,6 @@ struct NotchBand: Equatable {
         side = besideCamera
             ? max(0, (contentWidth - geometry.headerCameraGap) / 2 - Self.cameraClearance) : max(0, contentWidth)
         sectionsButton = geometry.rowShowsSectionsButton
-        trailingSectionsButton = geometry.sectionsButtonEndsRow && besideCamera && side >= geometry.trailingSectionsRoom
-        pageSectionsButton = geometry.sectionsButtonEndsRow && !trailingSectionsButton
     }
 
     /// What the leading side leaves the page's own controls.
@@ -2270,9 +2263,6 @@ struct NotchGeometry: Equatable {
     /// Nothing floating beside the island leads to its sections, so the
     /// open page's row starts with the island's own button for them.
     var sectionsButtonInRow = false
-    /// The 28-point controls a page that wraps the camera hands the row,
-    /// as the player's lyrics and queue toggles while a song plays.
-    var pageTrailingControls = 0
     private var allowsActivityFooter = true
     private var minimumCompactWidth: CGFloat = 0
     /// Narrower wings than this are dropped rather than drawn cramped.
@@ -2349,15 +2339,16 @@ struct NotchGeometry: Equatable {
     var headerCameraGap: CGFloat {
         isNotched && !requiresFullWidthHeader && contentWidth >= cameraWidth + pageBandSide * 2 ? cameraWidth : 0
     }
-    /// What each side of the camera keeps for the page's row.
+    /// What each side of the camera keeps for the page's row. The player's
+    /// side holds its cover, or, in a row of its own, the sections button on
+    /// one side and its toggles on the other.
     var pageBandSide: CGFloat { pageTop == .wrapsCamera ? NotchLayout.musicBandSide : 100 }
-    /// The sections button leads the row, unless the page lays out its
-    /// leading side itself, as the player does: the row then ends with it.
-    var rowShowsSectionsButton: Bool { sectionsButtonInRow && pageTop != .wrapsCamera }
-    var sectionsButtonEndsRow: Bool { sectionsButtonInRow && pageTop == .wrapsCamera }
-    /// The page's controls and then the button, each control taking the
-    /// button's room.
-    var trailingSectionsRoom: CGFloat { CGFloat(pageTrailingControls) * NotchBand.sectionsButtonRoom + 28 }
+    /// The sections button leads every page's row, on the left, never beside
+    /// actions such as clearing every notification.
+    var rowShowsSectionsButton: Bool { sectionsButtonInRow }
+    /// The player tucks its cover into the camera's row and starts at its
+    /// top, unless the row leads to the sections: then it starts below it.
+    var pageWrapsCamera: Bool { pageTop == .wrapsCamera && !sectionsButtonInRow }
 
     /// The island opened on `module` at rest: the page's top row and the
     /// width it reads best at, with the sections button where nothing
@@ -2387,7 +2378,7 @@ struct NotchGeometry: Equatable {
     /// From the top of the island to the top of the page. A page that wraps
     /// the camera starts with the row and lays out its leading side itself.
     var pageTopInset: CGFloat {
-        guard pageTop != .wrapsCamera, headerRowHeight > 0 else { return headerTopInset }
+        guard !pageWrapsCamera, headerRowHeight > 0 else { return headerTopInset }
         return headerTopInset + headerRowHeight + NotchLayout.spacing
     }
     var headerChromeHeight: CGFloat { pageTopInset - headerTopInset + NotchLayout.bottomInset }
@@ -2668,14 +2659,11 @@ struct NotchGeometry: Equatable {
         // Under a preset, a page with a width of its own takes no more, still
         // wrapping the camera with its row where the chosen width would have.
         // Each side keeps its room for the page's controls past the sections
-        // button, as the camera's sides are as wide as each other. A row that
-        // ends with the button grows only when the page's controls leave it
-        // no room and the chosen width holds both; otherwise the page shows
-        // it. A width set by hand is the island's on every page, so making it
-        // wider makes the player and the home page wider too.
-        var wing = pageBandSide + (rowShowsSectionsButton ? NotchBand.sectionsButtonRoom : 0)
-        let ending = max(wing, trailingSectionsRoom + NotchBand.cameraClearance)
-        if sectionsButtonEndsRow, cameraWidth + ending * 2 + NotchLayout.horizontalInset * 2 <= chosen { wing = ending }
+        // button, as the camera's sides are as wide as each other. A width
+        // set by hand is the island's on every page, so making it wider makes
+        // the player and the home page wider too.
+        // The player's sides already hold the button or its toggles.
+        let wing = pageBandSide + (rowShowsSectionsButton && pageTop != .wrapsCamera ? NotchBand.sectionsButtonRoom : 0)
         let preferred = layout == .custom ? chosen : pageContentWidth.map { natural in
             min(chosen, max(natural, isNotched ? cameraWidth + wing * 2 : 0) + NotchLayout.horizontalInset * 2)
         } ?? chosen
@@ -2697,8 +2685,9 @@ struct NotchGeometry: Equatable {
     /// within the chosen limit and the page swaps the player out instead.
     var musicExtrasHeight: CGFloat { layout == .custom ? min(216, contentBudget) : 216 }
     /// The camera's row the player starts with, which its cover tucks into;
-    /// none where the island has no room beside a camera.
-    var musicBandHeight: CGFloat { headerCameraGap > 0 ? headerRowHeight : 0 }
+    /// none where the island has no room beside a camera, or where the
+    /// player starts below a row that leads to the sections.
+    var musicBandHeight: CGFloat { pageWrapsCamera && headerCameraGap > 0 ? headerRowHeight : 0 }
     /// The player's height at rest. The island keeps this room for it, and
     /// the page holds it there while lyrics or the queue grow the island.
     var musicPlayerHeight: CGFloat { NotchLayout.musicPlayerHeight(band: musicBandHeight) }
