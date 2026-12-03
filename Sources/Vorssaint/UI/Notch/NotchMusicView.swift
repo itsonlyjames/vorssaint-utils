@@ -35,8 +35,14 @@ struct NotchMusicView: View {
         }
     }
     /// The page starts at the top of the row beside the camera, where the
-    /// cover tucks in beside it; without one the cover leads the page.
-    private var bandHeight: CGFloat { band.besideCamera ? band.height : 0 }
+    /// cover tucks in beside it; without one the cover leads the page. A row
+    /// that leads to the sections is the island's own, and the page starts
+    /// below it.
+    private var tucksCover: Bool { band.besideCamera && !band.sectionsButton }
+    private var bandHeight: CGFloat { tucksCover ? band.height : 0 }
+    /// The island's row holds the song's toggles: beside a camera, or where
+    /// it leads to the sections. Otherwise the page keeps them in its corner.
+    private var rowHoldsExtras: Bool { band.besideCamera || band.sectionsButton }
 
     var body: some View {
         // A custom size can be too short to hold both, and the player yields
@@ -52,7 +58,7 @@ struct NotchMusicView: View {
         // keeps its toggles; without that row they come back in one of their
         // own above the list, to close it.
         let reserve = split.showsPlayer ? 0
-            : band.besideCamera ? bandHeight + NotchLayout.spacing : 28 + NotchLayout.rowSpacing
+            : tucksCover ? bandHeight + NotchLayout.spacing : rowHoldsExtras ? 0 : 28 + NotchLayout.rowSpacing
         VStack(spacing: NotchLayout.rowSpacing) {
             if split.showsPlayer {
                 if let playback = service.playback {
@@ -62,12 +68,11 @@ struct NotchMusicView: View {
                 } else {
                     Color.clear.frame(height: split.player)
                 }
-            } else if band.besideCamera {
-                // The cover's side of the row is free while the player is away.
+            } else if tucksCover {
+                // The page still starts at the top of the camera's row.
                 Color.clear.frame(height: reserve - NotchLayout.rowSpacing)
-                    .overlay(alignment: .topLeading) { sectionsButton.frame(height: band.height) }
-            } else {
-                HStack(spacing: 6) { Spacer(minLength: 0); extraButtons; sectionsButton }.frame(height: 28)
+            } else if !rowHoldsExtras {
+                HStack(spacing: 6) { Spacer(minLength: 0); extraButtons }.frame(height: 28)
             }
             if let openExtra, let playback = service.playback {
                 Group {
@@ -82,9 +87,10 @@ struct NotchMusicView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        // Beside the camera the row holds the song's extras, across from the cover.
+        // The row holds the song's extras, across from the cover or the way
+        // to the sections.
         .notchBand(trailing: {
-            if band.besideCamera, service.playback != nil { extraButtons }
+            if rowHoldsExtras, service.playback != nil { extraButtons }
         })
         .onAppear {
             // A preview in Settings leaves the island's size and extras alone.
@@ -131,9 +137,7 @@ struct NotchMusicView: View {
     /// The cover and what goes beside it: the song level with the cover's
     /// foot, below the camera where the cover reaches up beside it, and the
     /// bars at the far end, level with the cover's middle. Without a camera
-    /// row the song's toggles and the way to the sections take the corner
-    /// above the bars; a camera's row too narrow for that way leaves it
-    /// beside the bars.
+    /// row the song's toggles take the corner above the bars.
     private func head<Artwork: View, Titles: View, Accessory: View, Corner: View>(
         corner showsCorner: Bool = false,
         @ViewBuilder artwork: () -> Artwork, @ViewBuilder titles: () -> Titles,
@@ -159,7 +163,7 @@ struct NotchMusicView: View {
         let opens = player != nil
         let openTitle = player.map { NotchPreferredPlayer.openTitle(for: $0) } ?? ""
         return VStack(spacing: 0) {
-            head(corner: !band.besideCamera && band.pageSectionsButton) {
+            head {
                 // With a music app to open, the cover and the buttons below open it.
                 Button { NotchPreferredPlayer.open() } label: {
                     NotchArtwork(image: nil, size: NotchLayout.musicArtworkSize)
@@ -182,8 +186,6 @@ struct NotchMusicView: View {
                 }
             } accessory: {
                 EmptyView()
-            } corner: {
-                sectionsButton
             }
             Group {
                 if opens {
@@ -221,11 +223,6 @@ struct NotchMusicView: View {
         if showsQueue {
             extraButton(.queue, title: FeatureStrings.notchMusicExtras(l10n.language).queue, symbol: "list.bullet")
         }
-    }
-
-    /// The island's way to its sections where its row does not hold it.
-    @ViewBuilder private var sectionsButton: some View {
-        if band.pageSectionsButton { NotchSectionsButton(action: NotchService.shared.toggleSections) }
     }
 
     private func extraButton(_ target: MusicExtra, title: String, symbol: String) -> some View {
@@ -266,7 +263,7 @@ struct NotchMusicView: View {
     /// of buttons, as a phone's island lays out its player.
     private func player(_ playback: NotchPlayback) -> some View {
         VStack(spacing: 0) {
-            head(corner: !band.besideCamera && (showsLyrics || showsQueue || band.pageSectionsButton)) {
+            head(corner: !rowHoldsExtras && (showsLyrics || showsQueue)) {
                 Button { RadialNowPlayingApplication.open(playback.track) } label: {
                     NotchArtwork(image: service.artwork, size: NotchLayout.musicArtworkSize, source: playback.track)
                         .scaleEffect(playback.isPlaying || reduceMotion ? 1 : 0.94)
@@ -296,10 +293,8 @@ struct NotchMusicView: View {
                 // bars rest flat while paused, so the title keeps its width.
                 NotchLiveEqualizerBars(isPlaying: playback.isPlaying, bars: 4, barWidth: 2.5, height: 15,
                                        tint: .white.opacity(0.5))
-                if band.besideCamera { sectionsButton }
             } corner: {
                 extraButtons
-                sectionsButton
             }
             NotchMusicTimeline(playback: playback, service: service, tint: accent, timesBeside: true)
                 .padding(.top, NotchLayout.musicHeadSpacing)
